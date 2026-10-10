@@ -46,7 +46,7 @@ export default function LandingPage() {
     { id: 'patterns', label: 'Pattern Engine', icon: Layers, img: imgPatterns },
     { id: 'company', label: 'Company Roadmaps', icon: Target, img: imgCompanyPrep },
     { id: 'interview', label: 'AI Mock Interview', icon: Code2, img: imgInterview },
-    { id: 'analytics', label: 'Spaced Repetition', icon: Brain, img: imgAnalytics },
+    { id: 'analytics', label: 'Memory & "Big Bro" Coach', icon: Brain, img: imgAnalytics },
     { id: 'import', label: 'Batch Import', icon: UploadCloud, img: imgImport },
     { id: 'register', label: 'Onboarding', icon: Sparkles, img: imgRegister },
   ];
@@ -77,12 +77,12 @@ export default function LandingPage() {
       cta: 'Explore Mock Interview'
     },
     analytics: {
-      title: 'Ebbinghaus Spaced Repetition & Cognitive Telemetry',
-      tag: 'Spaced Repetition',
-      desc: 'Scientific memory decay curves schedule timely reviews right before you forget critical concepts and edge cases.',
+      title: 'Factual Memory Engine & "Big Brother" AI Coach',
+      tag: 'Zero-Hallucination Cognitive AI',
+      desc: 'Zero-hallucination memory timeline that remembers your recurring edge-case mistakes and breakthroughs, paired with a warm "Big Brother" engineering coach.',
       img: imgAnalytics,
       link: '#spaced-repetition',
-      cta: 'Explore Telemetry & Retention'
+      cta: 'Explore Memory Engine & Coach'
     },
     import: {
       title: 'Zero-Friction Batch Record & History Migration',
@@ -200,7 +200,11 @@ export default function LandingPage() {
           </div>
           <div className="landing-hero-metric-item">
             <Brain size={18} className="landing-metric-icon" />
-            <span><strong>Ebbinghaus</strong> Decay Engine</span>
+            <span><strong>Factual Memory</strong> Engine</span>
+          </div>
+          <div className="landing-hero-metric-item">
+            <Sparkles size={18} className="landing-metric-icon" />
+            <span><strong>"Big Brother"</strong> AI Coach</span>
           </div>
           <div className="landing-hero-metric-item">
             <Target size={18} className="landing-metric-icon" />
@@ -216,16 +220,16 @@ export default function LandingPage() {
           <div className="landing-floating-badge landing-floating-badge-1">
             <Brain size={20} color="#7C5CFC" />
             <div style={{ textAlign: 'left' }}>
-              <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Memory Retention</div>
-              <div style={{ color: 'var(--text)' }}>94% Retained (Decay Scheduled)</div>
+              <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Factual Memory Engine</div>
+              <div style={{ color: 'var(--text)' }}>Zero Hallucinations · 94% Retained</div>
             </div>
           </div>
 
           <div className="landing-floating-badge landing-floating-badge-2">
-            <Zap size={20} color="#35B779" />
+            <Sparkles size={20} color="#35B779" />
             <div style={{ textAlign: 'left' }}>
-              <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Pattern Mastery</div>
-              <div style={{ color: 'var(--text)' }}>Monotonic Stack: Mastered</div>
+              <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>"Big Brother" AI Coach</div>
+              <div style={{ color: 'var(--text)' }}>"Mastered Monotonic Stack leap!"</div>
             </div>
           </div>
 
@@ -416,41 +420,42 @@ export default function LandingPage() {
           </div>
         </div>
 
-        {/* Spotlight 4: Ebbinghaus Spaced Repetition */}
+        {/* Spotlight 4: Factual Memory Engine & Big Brother Coach */}
         <div className="landing-spotlight-item reverse" id="spaced-repetition">
           <div className="landing-spotlight-text">
             <span className="landing-spotlight-badge">
-              <Brain size={14} /> 04 / Spaced Repetition Engine
+              <Brain size={14} /> 04 / Factual Memory Engine & "Big Brother" Coach
             </span>
             <h3 className="landing-spotlight-title">
-              Retain what you solve forever with mathematical decay modeling.
+              Zero hallucinations.<br />
+              A supportive senior coach that remembers how you learn.
             </h3>
             <p className="landing-spotlight-desc">
-              The human brain rapidly sheds memory unless reinforced at critical mathematical intervals. 
-              Ancora implements the scientific Ebbinghaus forgetting curve formula (R = e^(-t/S)) to schedule timely, 
-              lightweight reviews before your retention drops below optimal threshold.
+              Generic AI forgets your context and hallucinates solutions. Ancora's Factual Memory Engine operates with a zero-hallucination guarantee, 
+              logging your exact edge-case mistakes and conceptual breakthroughs. Paired with your supportive "Big Brother" AI Mentor, 
+              it guides your daily focus and celebrates your breakthroughs.
             </p>
             <div className="landing-spotlight-points">
               <div className="landing-point-row">
                 <CheckCircle2 size={18} className="landing-point-icon" />
-                <span><strong>Smart Revision Queue:</strong> Daily prioritized revision cards ensuring no solved concept goes stale.</span>
+                <span><strong>Factual Memory Engine (Zero Hallucinations):</strong> Tracks exact recurring mistake patterns, edge-case blind spots, and cognitive breakthroughs across all problems.</span>
               </div>
               <div className="landing-point-row">
                 <CheckCircle2 size={18} className="landing-point-icon" />
-                <span><strong>Mastery Telemetry:</strong> Accuracy by difficulty breakdown, speed trajectory, and cognitive confidence curves.</span>
+                <span><strong>"Big Brother" AI Coach:</strong> A supportive, encouraging senior engineering mentor in your corner. Delivers warm, actionable coaching notes on your code attempts without judgment.</span>
               </div>
               <div className="landing-point-row">
                 <CheckCircle2 size={18} className="landing-point-icon" />
-                <span><strong>Adaptive Intervals:</strong> Intervals expand automatically as your confidence and speed increase.</span>
+                <span><strong>Ebbinghaus Spaced Repetition:</strong> Predicts memory decay curves (R = e^(-t/S)) to schedule precision reviews right before retention fades.</span>
               </div>
             </div>
             <Link to="/auth/register" className="landing-btn-secondary" style={{ marginTop: 8 }}>
-              View Analytics & Decay Engine <ArrowRight size={14} />
+              Experience the Memory Engine <ArrowRight size={14} />
             </Link>
           </div>
           <div className="landing-spotlight-visual">
             <div className="landing-visual-frame">
-              <img src={imgAnalytics} alt="Ebbinghaus Spaced Repetition Telemetry" className="landing-visual-img" />
+              <img src={imgAnalytics} alt="Factual Memory Engine & Big Brother Coach Telemetry" className="landing-visual-img" />
             </div>
           </div>
         </div>
@@ -584,6 +589,13 @@ export default function LandingPage() {
               One-click batch import & unified telemetry
             </div>
 
+            <div className="landing-comp-cell feature-name">AI Coach & Memory</div>
+            <div className="landing-comp-cell traditional">Generic chatbots that hallucinate and forget past mistakes</div>
+            <div className="landing-comp-cell ancora-highlight">
+              <Check size={16} color="var(--accent)" />
+              Factual Memory Engine + "Big Brother" AI Coach
+            </div>
+
             <div className="landing-comp-cell feature-name">Mock Interview Readiness</div>
             <div className="landing-comp-cell traditional">Passive reading without timed pressure</div>
             <div className="landing-comp-cell ancora-highlight">
@@ -600,7 +612,7 @@ export default function LandingPage() {
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginBottom: 16 }}>
             <Brain size={24} color="var(--accent)" />
             <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.8rem', fontWeight: 700, letterSpacing: '0.08em', color: 'var(--accent)', textTransform: 'uppercase' }}>
-              The Ancora Philosophy
+              The Ancora Philosophy · Factual Memory Engine & "Big Brother" AI Coach
             </span>
           </div>
           <p className="landing-manifesto-quote">
@@ -609,9 +621,9 @@ export default function LandingPage() {
             the confidence you built — all of that should help you become a better engineer."
           </p>
           <div className="landing-manifesto-author">
-            <span className="landing-manifesto-name">Ancora Core Architecture</span>
+            <span className="landing-manifesto-name">Factual Memory Engine & "Big Brother" AI Mentor</span>
             <span style={{ color: 'var(--text-muted)' }}>•</span>
-            <span className="landing-manifesto-role">Engineered for Lifelong Mastery</span>
+            <span className="landing-manifesto-role">Zero-Hallucination Cognitive Architecture</span>
           </div>
         </div>
       </section>
