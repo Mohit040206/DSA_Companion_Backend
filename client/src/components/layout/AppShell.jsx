@@ -6,6 +6,11 @@ import { useToast } from '../common/Toast';
 import OnboardingModal from '../modals/OnboardingModal';
 import AppBackground from './AppBackground';
 import {
+  getStoredNotifications,
+  markNotificationsAsRead,
+  clearAllNotifications
+} from '../../services/notificationStore';
+import {
   LayoutDashboard,
   Code2,
   RotateCcw,
@@ -28,7 +33,10 @@ import {
   Users,
   FileSpreadsheet,
   Building2,
-  ChevronsUpDown
+  ChevronsUpDown,
+  Sparkles,
+  Check,
+  CheckCheck
 } from 'lucide-react';
 
 const NAV_PRIMARY = [
@@ -77,7 +85,33 @@ export default function AppShell({ children, title = 'Dashboard', crumb = '', op
   const navigate = useNavigate();
   const location = useLocation();
   const dropdownRef = useRef(null);
+  const notifRef = useRef(null);
   const sidebarNavRef = useRef(null);
+
+  const [notifications, setNotifications] = useState(() => getStoredNotifications());
+  const [notifOpen, setNotifOpen] = useState(false);
+
+  useEffect(() => {
+    const handleNotifUpdate = () => {
+      setNotifications(getStoredNotifications());
+    };
+    window.addEventListener('dsa-notification-updated', handleNotifUpdate);
+    return () => window.removeEventListener('dsa-notification-updated', handleNotifUpdate);
+  }, []);
+
+  const toggleNotifications = () => {
+    if (!notifOpen) {
+      markNotificationsAsRead();
+      setNotifications(getStoredNotifications());
+    }
+    setNotifOpen(prev => !prev);
+  };
+
+  const handleClearNotifications = (e) => {
+    e.stopPropagation();
+    clearAllNotifications();
+    setNotifications([]);
+  };
 
   // Preserve sidebar scroll position across route changes & unmounts
   React.useLayoutEffect(() => {
@@ -124,6 +158,9 @@ export default function AppShell({ children, title = 'Dashboard', crumb = '', op
     function handleClickOutside(e) {
       if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
         setDropdownOpen(false);
+      }
+      if (notifRef.current && !notifRef.current.contains(e.target)) {
+        setNotifOpen(false);
       }
     }
     document.addEventListener('click', handleClickOutside);
@@ -349,14 +386,97 @@ export default function AppShell({ children, title = 'Dashboard', crumb = '', op
               </button>
             </div>
 
-            <button
-              className="icon-btn"
-              onClick={() => showToast('No new notifications', 'info')}
-              title="Notifications"
-            >
-              <Bell size={18} />
-              <span className="dot"></span>
-            </button>
+            <div style={{ position: 'relative' }} ref={notifRef}>
+              <button
+                className="icon-btn"
+                onClick={toggleNotifications}
+                title="Notifications"
+                style={{ position: 'relative' }}
+              >
+                <Bell size={18} />
+                {notifications.some(n => !n.read) && (
+                  <span className="dot" style={{ background: '#f59e0b', boxShadow: '0 0 6px #f59e0b' }}></span>
+                )}
+              </button>
+
+              {notifOpen && (
+                <div
+                  className="dropdown-menu"
+                  style={{
+                    position: 'absolute',
+                    top: 'calc(100% + 8px)',
+                    right: 0,
+                    width: '320px',
+                    maxHeight: '400px',
+                    overflowY: 'auto',
+                    background: 'var(--surface)',
+                    border: '1px solid var(--border)',
+                    borderRadius: 'var(--r-md)',
+                    boxShadow: 'var(--shadow-lg)',
+                    padding: '12px',
+                    zIndex: 1000,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '8px'
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: '8px', borderBottom: '1px solid var(--border)' }}>
+                    <div style={{ fontWeight: 700, fontSize: '13.5px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <Bell size={14} style={{ color: 'var(--accent)' }} /> Notifications
+                      {notifications.some(n => !n.read) && (
+                        <span className="badge badge-accent" style={{ fontSize: '10px', padding: '1px 6px' }}>New</span>
+                      )}
+                    </div>
+                    {notifications.length > 0 && (
+                      <button
+                        className="btn btn-ghost btn-sm"
+                        onClick={handleClearNotifications}
+                        style={{ fontSize: '11px', padding: '2px 6px' }}
+                      >
+                        Clear all
+                      </button>
+                    )}
+                  </div>
+
+                  {notifications.length === 0 ? (
+                    <div style={{ textAlign: 'center', padding: '24px 10px', color: 'var(--text-muted)', fontSize: '12.5px' }}>
+                      No notifications right now.
+                    </div>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '300px', overflowY: 'auto' }}>
+                      {notifications.map((notif) => (
+                        <div
+                          key={notif.id}
+                          style={{
+                            padding: '10px',
+                            borderRadius: 'var(--r-sm)',
+                            background: notif.read ? 'var(--surface-2)' : 'linear-gradient(135deg, rgba(99, 102, 241, 0.08) 0%, rgba(245, 158, 11, 0.06) 100%)',
+                            border: `1px solid ${notif.read ? 'var(--border)' : 'rgba(99, 102, 241, 0.25)'}`,
+                            fontSize: '12.5px',
+                            lineHeight: 1.45
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 600, color: 'var(--text)', marginBottom: '3px' }}>
+                            {notif.type === 'milestone' ? (
+                              <Sparkles size={13} style={{ color: '#f59e0b', flexShrink: 0 }} />
+                            ) : (
+                              <Bell size={13} style={{ color: 'var(--accent)', flexShrink: 0 }} />
+                            )}
+                            <span>{notif.title}</span>
+                          </div>
+                          <div style={{ color: 'var(--text-secondary)', fontSize: '12px' }}>
+                            {notif.message}
+                          </div>
+                          <div style={{ fontSize: '10.5px', color: 'var(--text-muted)', marginTop: '4px' }}>
+                            {notif.timestamp ? new Date(notif.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Recent'}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </header>
 

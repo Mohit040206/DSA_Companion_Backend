@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import AppShell from '../components/layout/AppShell';
 import { problemAPI, revisionAPI, attemptAPI, aiAPI } from '../services/api';
+import { addStoredNotification } from '../services/notificationStore';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../components/common/Toast';
 import {
@@ -64,7 +65,13 @@ export default function Dashboard() {
         const milestoneKey = `ic_milestone_${uniqueDays}`;
         if (!sessionStorage.getItem(milestoneKey)) {
           sessionStorage.setItem(milestoneKey, '1');
-          showToast(`🎉 Wow! You've logged ${uniqueDays} days of continuous problem-solving. Incredible momentum — let's keep moving step by step!`, 'success');
+          const milestoneMsg = `🎉 Wow! You've logged ${uniqueDays} days of continuous problem-solving. Incredible momentum — let's keep moving step by step!`;
+          showToast(milestoneMsg, 'success', 6000);
+          addStoredNotification({
+            title: `${uniqueDays}-Day Consistency Milestone`,
+            message: milestoneMsg,
+            type: 'milestone'
+          });
         }
       }
     } catch (err) {
@@ -78,8 +85,12 @@ export default function Dashboard() {
   }, []);
 
   const solvedCount = problems.filter(p => p.status === 'Solved').length;
-  const targetProblem = aiData?.recommendedProblem || problems.find(p => p.id === 'two-sum') || problems[0];
+  const unsolvedProbs = problems.filter(p => p.status !== 'Solved');
   const targetPattern = aiData?.targetPattern || 'HashMap';
+  const targetProblem = aiData?.recommendedProblem ||
+    unsolvedProbs.find(p => (p.patterns || []).some(pat => pat.toLowerCase().includes(targetPattern.toLowerCase()))) ||
+    unsolvedProbs[0] ||
+    problems[0];
   const dailyPlan = aiData?.dailyPlan || [];
   const patternExposure = aiData?.patternExposure || [];
 
