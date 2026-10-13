@@ -1,3 +1,4 @@
+const mongoose = require("mongoose");
 const Revision = require("./revision.model");
 const Problem = require("../problem/problem.model");
 const Attempt = require("../attempt/attempt.model");
@@ -12,9 +13,9 @@ const createRevision = async (
   problemId,
   sourceAttemptId,
   reason,
-  focus
+  focus,
+  scheduledFor
 ) => {
-
   // 1. Check problem exists
   const problem = await Problem.findById(problemId);
 
@@ -24,57 +25,52 @@ const createRevision = async (
     throw error;
   }
 
-
-  // 2. Check source attempt exists and belongs to user
-  const attempt = await Attempt.findOne({
-    _id: sourceAttemptId,
-    userId
-  });
-
-  if (!attempt) {
-    const error = new Error("Source attempt not found.");
-    error.statusCode = 404;
-    throw error;
+  // 2. Check source attempt exists if provided, or find latest user attempt for this problem
+  let attempt = null;
+  if (sourceAttemptId && mongoose.isValidObjectId(sourceAttemptId)) {
+    attempt = await Attempt.findOne({ _id: sourceAttemptId, userId });
+  } else {
+    attempt = await Attempt.findOne({ userId, problemId }).sort({ createdAt: -1 });
   }
 
-
-  // 3. Make sure attempt belongs to same problem
-  if (attempt.problemId.toString() !== problemId.toString()) {
-    const error = new Error(
-      "Source attempt does not belong to this problem."
-    );
-
-    error.statusCode = 400;
-    throw error;
-  }
-
-
-  // 4. Prevent duplicate pending revisions
+  // 3. Update existing pending revision or create new
   const existingRevision = await Revision.findOne({
     userId,
     problemId,
     status: "Pending"
   });
 
-  if (existingRevision) {
-    const error = new Error(
-      "A pending revision already exists for this problem."
-    );
+  const validReasons = [
+    "LowConfidence",
+    "HintsUsed",
+    "SolvedWithExternalHelp",
+    "CouldNotSolve",
+    "NeedToRevisit",
+    "RepeatedMistakes",
+    "AIEvaluationRetry",
+    "Manual"
+  ];
+  const finalReason = validReasons.includes(reason) ? reason : "Manual";
 
-    error.statusCode = 409;
-    throw error;
+  if (existingRevision) {
+    existingRevision.reason = finalReason;
+    existingRevision.focus = focus || existingRevision.focus || "User scheduled revision";
+    if (scheduledFor) existingRevision.scheduledFor = new Date(scheduledFor);
+    if (attempt) existingRevision.sourceAttemptId = attempt._id;
+    await existingRevision.save();
+    return existingRevision;
   }
 
-
-  // 5. Create revision
+  // 4. Create revision
   const revision = await Revision.create({
     userId,
     problemId,
-    sourceAttemptId,
-    reason,
-    focus
+    sourceAttemptId: attempt ? attempt._id : undefined,
+    reason: finalReason,
+    focus: focus || "User scheduled revision to master pattern.",
+    scheduledFor: scheduledFor ? new Date(scheduledFor) : new Date(),
+    status: "Pending"
   });
-
 
   return revision;
 };
@@ -118,11 +114,37 @@ const getUserRevisions = async (userId, options = {}) => {
   const page = Math.max(1, parseInt(options.page) || 1);
   const limit = options.limit !== undefined ? parseInt(options.limit) : (typeof options === 'string' ? 0 : 15);
 
+  const enrichRevision = (r) => {
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const endOfToday = startOfToday + 24 * 60 * 60 * 1000;
+    const schedDate = r.scheduledFor ? new Date(r.scheduledFor) : (r.createdAt ? new Date(r.createdAt) : now);
+    const schedTime = schedDate.getTime();
+
+    let scheduleCategory = 'upcoming';
+    let overdueByDays = 0;
+    if (schedTime < startOfToday) {
+      scheduleCategory = 'overdue';
+      overdueByDays = Math.max(1, Math.floor((startOfToday - schedTime) / (1000 * 60 * 60 * 24)));
+    } else if (schedTime < endOfToday) {
+      scheduleCategory = 'today';
+    } else {
+      scheduleCategory = 'upcoming';
+    }
+
+    return {
+      ...r,
+      scheduleCategory,
+      overdueByDays
+    };
+  };
+
   if (limit <= 0 || options.all === true || options.all === 'true') {
-    const revisions = await Revision.find(filter)
+    const rawRevisions = await Revision.find(filter)
       .populate("problemId", "title difficulty platform patterns")
       .sort({ createdAt: -1 })
       .lean();
+    const revisions = rawRevisions.map(enrichRevision);
     return {
       revisions,
       pagination: {
@@ -137,7 +159,7 @@ const getUserRevisions = async (userId, options = {}) => {
   }
 
   const skip = (page - 1) * limit;
-  const [revisions, total] = await Promise.all([
+  const [rawRevisions, total] = await Promise.all([
     Revision.find(filter)
       .populate("problemId", "title difficulty platform patterns")
       .sort({ createdAt: -1 })
@@ -146,6 +168,8 @@ const getUserRevisions = async (userId, options = {}) => {
       .lean(),
     Revision.countDocuments(filter)
   ]);
+
+  const revisions = rawRevisions.map(enrichRevision);
 
   const totalPages = Math.ceil(total / limit) || 1;
 

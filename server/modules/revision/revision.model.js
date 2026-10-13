@@ -18,7 +18,7 @@ const revisionSchema = new mongoose.Schema(
     sourceAttemptId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Attempt",
-      required: true
+      required: false
     },
 
     reason: {
@@ -30,7 +30,8 @@ const revisionSchema = new mongoose.Schema(
         "CouldNotSolve",
         "NeedToRevisit",
         "RepeatedMistakes",
-        "AIEvaluationRetry"
+        "AIEvaluationRetry",
+        "Manual"
       ],
       required: true
     },

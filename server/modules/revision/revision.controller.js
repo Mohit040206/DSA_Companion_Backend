@@ -6,49 +6,38 @@ const revisionService = require("./revision.service");
 // =====================================================
 
 const createRevision = async (req, res) => {
-
   try {
-
     const userId = req.userId;
-
     const {
       problemId,
       sourceAttemptId,
       reason,
-      focus
+      focus,
+      scheduledFor
     } = req.body;
 
-
-    if (!problemId || !sourceAttemptId || !reason) {
-
+    if (!problemId) {
       return res.status(400).json({
         success: false,
-        message: "problemId, sourceAttemptId and reason are required.",
+        message: "problemId is required.",
         code: 400
       });
-
     }
-
 
     const revision = await revisionService.createRevision(
       userId,
       problemId,
       sourceAttemptId,
       reason,
-      focus
+      focus,
+      scheduledFor
     );
 
-
     return res.status(201).json({
-
       success: true,
-
-      message: "Revision created successfully.",
-
+      message: "Revision scheduled successfully.",
       code: 201,
-
       data: revision
-
     });
 
 

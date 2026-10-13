@@ -3,44 +3,93 @@ import { Link, useNavigate } from 'react-router-dom';
 import AppShell from '../components/layout/AppShell';
 import { revisionAPI, problemAPI } from '../services/api';
 import { useToast } from '../components/common/Toast';
-import { RotateCcw, ArrowRight, CheckCircle2, Clock, X, AlertTriangle } from 'lucide-react';
+import { RotateCcw, ArrowRight, CheckCircle2, Clock, X, AlertTriangle, Plus, Calendar } from 'lucide-react';
 
 export default function Revisions() {
   const [revisions, setRevisions] = useState([]);
   const [problems, setProblems] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  // Manual revision form state
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const tomorrowStr = tomorrow.toISOString().split('T')[0];
+
+  const [selectedProblemId, setSelectedProblemId] = useState('');
+  const [selectedReason, setSelectedReason] = useState('LowConfidence');
+  const [focusNote, setFocusNote] = useState('');
+  const [scheduledDate, setScheduledDate] = useState(tomorrowStr);
+
   const { showToast } = useToast();
   const navigate = useNavigate();
 
-  useEffect(() => {
-    async function loadRevisions() {
-      try {
-        const [revs, probs] = await Promise.all([
-          revisionAPI.getAll({ all: true }),
-          problemAPI.getAll({ all: true })
-        ]);
-        setRevisions(Array.isArray(revs) ? revs : []);
-        setProblems(Array.isArray(probs) ? probs : []);
-      } catch (err) {
-        showToast('Error loading revisions', 'error');
-        setRevisions([]);
-        setProblems([]);
-      } finally {
-        setLoading(false);
+  const loadRevisions = async () => {
+    try {
+      const [revs, probs] = await Promise.all([
+        revisionAPI.getAll({ all: true }),
+        problemAPI.getAll({ all: true })
+      ]);
+      const safeProbs = Array.isArray(probs) ? probs : (probs.problems || []);
+      setRevisions(Array.isArray(revs) ? revs : []);
+      setProblems(safeProbs);
+      if (safeProbs.length > 0 && !selectedProblemId) {
+        setSelectedProblemId(safeProbs[0]._id || safeProbs[0].id);
       }
+    } catch (err) {
+      showToast('Error loading revisions', 'error');
+      setRevisions([]);
+      setProblems([]);
+    } finally {
+      setLoading(false);
     }
+  };
+
+  useEffect(() => {
     loadRevisions();
   }, []);
 
-  const handleStartRevision = async (rev) => {
+  const handleCreateManualRevision = async (e) => {
+    e.preventDefault();
+    if (!selectedProblemId) {
+      showToast('Please select a problem to schedule', 'warning');
+      return;
+    }
+
+    setSubmitting(true);
     try {
-      const pId = rev.problemId?._id || rev.problemId;
-      const pTitle = rev.problemId?.title || 'question';
+      await revisionAPI.create({
+        problemId: selectedProblemId,
+        reason: selectedReason,
+        focus: focusNote.trim() || 'Reinforce problem pattern intuition & edge cases',
+        scheduledFor: scheduledDate
+      });
+
+      showToast('Revision scheduled successfully!', 'success');
+      setModalOpen(false);
+      setFocusNote('');
+      await loadRevisions();
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Failed to schedule revision', 'error');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleStartRevision = async (rev) => {
+    const pId = rev.problemId?._id || rev.problemId;
+    const pTitle = typeof rev.problemId === 'object' ? rev.problemId?.title : 'question';
+    try {
       await revisionAPI.start(rev.id || rev._id);
       showToast(`Started revision for ${pTitle}`, 'success');
       navigate(`/problems/${pId}`);
     } catch (err) {
-      showToast('Error starting revision', 'error');
+      if (err.response?.status === 409) {
+        navigate(`/problems/${pId}`);
+      } else {
+        showToast(err.response?.data?.message || 'Error starting revision', 'error');
+      }
     }
   };
 
@@ -48,7 +97,7 @@ export default function Revisions() {
     try {
       await revisionAPI.skip(revId);
       setRevisions(prev => prev.filter(r => r.id !== revId && r._id !== revId));
-      showToast('Revision skipped / completed', 'info');
+      showToast('Revision skipped / marked done', 'info');
     } catch (err) {
       showToast('Error skipping revision', 'error');
     }
@@ -67,24 +116,90 @@ export default function Revisions() {
   const safeRevisions = Array.isArray(revisions) ? revisions : [];
   const safeProblems = Array.isArray(problems) ? problems : [];
 
-  const overdueList = safeRevisions.filter(r => r.status === 'overdue');
-  const todayList = safeRevisions.filter(r => r.status === 'today');
-  const upcomingList = safeRevisions.filter(r => r.status === 'tomorrow' || r.status === 'upcoming');
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const endOfToday = startOfToday + 24 * 60 * 60 * 1000;
 
-  const getProblemTitle = (rev) => {
-    if (typeof rev.problemId === 'object' && rev.problemId !== null) {
-      return rev.problemId.title || 'Revision Question';
+  // Filter pending revisions for active display
+  const pendingRevs = safeRevisions.filter(r => !r.status || r.status === 'Pending' || ['overdue', 'today', 'upcoming', 'tomorrow'].includes(r.status));
+
+  const enrichedRevs = pendingRevs.map(r => {
+    const schedDate = r.scheduledFor ? new Date(r.scheduledFor) : (r.createdAt ? new Date(r.createdAt) : now);
+    const schedTime = schedDate.getTime();
+    let category = 'upcoming';
+    let overdueDays = 0;
+
+    if (r.status === 'overdue' || schedTime < startOfToday) {
+      category = 'overdue';
+      overdueDays = Math.max(1, Math.floor((startOfToday - schedTime) / (1000 * 60 * 60 * 24)));
+    } else if (r.status === 'today' || (schedTime >= startOfToday && schedTime < endOfToday)) {
+      category = 'today';
+    } else {
+      category = 'upcoming';
     }
-    const found = safeProblems.find(p => p._id === rev.problemId || p.id === rev.problemId);
-    return found?.title || (typeof rev.problemId === 'string' ? rev.problemId : 'Revision Question');
+
+    const formattedDate = schedDate.toLocaleDateString(undefined, {
+      month: 'short',
+      day: 'numeric',
+      year: schedDate.getFullYear() !== now.getFullYear() ? 'numeric' : undefined
+    });
+
+    return {
+      ...r,
+      category,
+      overdueDays: r.overdueByDays || overdueDays,
+      formattedDate
+    };
+  });
+
+  const overdueList = enrichedRevs.filter(r => r.category === 'overdue');
+  const todayList = enrichedRevs.filter(r => r.category === 'today');
+  const upcomingList = enrichedRevs.filter(r => r.category === 'upcoming');
+
+  const getProblemInfo = (rev) => {
+    let title = 'Revision Question';
+    let difficulty = 'Medium';
+    let patterns = [];
+    let id = rev.problemId?._id || rev.problemId;
+    if (typeof rev.problemId === 'object' && rev.problemId !== null) {
+      title = rev.problemId.title || title;
+      difficulty = rev.problemId.difficulty || difficulty;
+      patterns = rev.problemId.patterns || [];
+    } else {
+      const found = safeProblems.find(p => p._id === rev.problemId || p.id === rev.problemId);
+      if (found) {
+        title = found.title || title;
+        difficulty = found.difficulty || difficulty;
+        patterns = found.patterns || [];
+        id = found._id || found.id;
+      }
+    }
+    return { title, difficulty, patterns, id };
+  };
+
+  const formatReason = (reason) => {
+    switch (reason) {
+      case 'LowConfidence': return 'Low Confidence (< 4 Stars)';
+      case 'HintsUsed': return 'Hints Were Used';
+      case 'NeedToRevisit': return 'Needs Revisit';
+      case 'CouldNotSolve': return 'Could Not Solve';
+      case 'AIEvaluationRetry': return 'AI Evaluation Retry';
+      case 'Manual': return 'Manual Spaced Repetition';
+      default: return reason || 'Review Required';
+    }
   };
 
   return (
     <AppShell title="Spaced Repetition Queue" crumb="Prepare">
       <div className="enter">
-        <div className="page-intro">
-          <h1>Revision Queue</h1>
-          <p>Spaced repetition reinforces weak patterns before cold interview sessions.</p>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '14px', marginBottom: '24px' }}>
+          <div className="page-intro" style={{ marginBottom: 0 }}>
+            <h1>Revision Queue</h1>
+            <p>Spaced repetition reinforces weak patterns before cold interview sessions.</p>
+          </div>
+          <button className="btn btn-primary" onClick={() => setModalOpen(true)}>
+            <Plus size={16} /> Schedule Revision
+          </button>
         </div>
 
         {/* Overdue Section */}
@@ -96,17 +211,28 @@ export default function Revisions() {
               </h2>
             </div>
             {overdueList.map(rev => {
+              const info = getProblemInfo(rev);
               return (
                 <div key={rev.id || rev._id} className="revision-card">
                   <div className="rev-status-dot overdue" />
                   <div className="rev-body">
-                    <div className="rev-title">{getProblemTitle(rev)}</div>
+                    <div className="rev-title" style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      <Link to={`/problems/${info.id}`} style={{ color: 'inherit', textDecoration: 'none' }}>
+                        {info.title}
+                      </Link>
+                      <span className={`badge badge-${info.difficulty === 'Easy' ? 'success' : info.difficulty === 'Hard' ? 'danger' : 'warning'}`}>
+                        {info.difficulty}
+                      </span>
+                    </div>
                     <div className="rev-reason">
-                      <strong>Reason:</strong> {rev.reason} • <strong>Focus:</strong> {rev.focus}
+                      <strong>Reason:</strong> {formatReason(rev.reason)} • <strong>Focus:</strong> {rev.focus}
                     </div>
                     <div className="rev-meta-row">
-                      <span className="badge badge-danger">Overdue by {rev.overdueByDays || 2} days</span>
-                      <span className="badge badge-neutral">Scheduled: {rev.scheduledFor}</span>
+                      <span className="badge badge-danger">Overdue by {rev.overdueDays} day{rev.overdueDays === 1 ? '' : 's'}</span>
+                      <span className="badge badge-neutral">Scheduled: {rev.formattedDate}</span>
+                      {info.patterns.length > 0 && (
+                        <span className="badge badge-accent">{info.patterns.join(', ')}</span>
+                      )}
                     </div>
                   </div>
                   <div className="rev-right">
@@ -134,17 +260,28 @@ export default function Revisions() {
             </div>
           ) : (
             todayList.map(rev => {
+              const info = getProblemInfo(rev);
               return (
                 <div key={rev.id || rev._id} className="revision-card">
                   <div className="rev-status-dot" />
                   <div className="rev-body">
-                    <div className="rev-title">{getProblemTitle(rev)}</div>
+                    <div className="rev-title" style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      <Link to={`/problems/${info.id}`} style={{ color: 'inherit', textDecoration: 'none' }}>
+                        {info.title}
+                      </Link>
+                      <span className={`badge badge-${info.difficulty === 'Easy' ? 'success' : info.difficulty === 'Hard' ? 'danger' : 'warning'}`}>
+                        {info.difficulty}
+                      </span>
+                    </div>
                     <div className="rev-reason">
-                      <strong>Reason:</strong> {rev.reason} • <strong>Focus:</strong> {rev.focus}
+                      <strong>Reason:</strong> {formatReason(rev.reason)} • <strong>Focus:</strong> {rev.focus}
                     </div>
                     <div className="rev-meta-row">
                       <span className="badge badge-warning">Due Today</span>
-                      <span className="badge badge-neutral">Scheduled: {rev.scheduledFor}</span>
+                      <span className="badge badge-neutral">Scheduled: {rev.formattedDate}</span>
+                      {info.patterns.length > 0 && (
+                        <span className="badge badge-accent">{info.patterns.join(', ')}</span>
+                      )}
                     </div>
                   </div>
                   <div className="rev-right">
@@ -172,16 +309,27 @@ export default function Revisions() {
             </div>
           ) : (
             upcomingList.map(rev => {
+              const info = getProblemInfo(rev);
               return (
                 <div key={rev.id || rev._id} className="revision-card">
                   <div className="rev-status-dot" style={{ background: 'var(--accent)' }} />
                   <div className="rev-body">
-                    <div className="rev-title">{getProblemTitle(rev)}</div>
+                    <div className="rev-title" style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      <Link to={`/problems/${info.id}`} style={{ color: 'inherit', textDecoration: 'none' }}>
+                        {info.title}
+                      </Link>
+                      <span className={`badge badge-${info.difficulty === 'Easy' ? 'success' : info.difficulty === 'Hard' ? 'danger' : 'warning'}`}>
+                        {info.difficulty}
+                      </span>
+                    </div>
                     <div className="rev-reason">
-                      <strong>Focus:</strong> {rev.focus}
+                      <strong>Reason:</strong> {formatReason(rev.reason)} • <strong>Focus:</strong> {rev.focus}
                     </div>
                     <div className="rev-meta-row">
-                      <span className="badge badge-accent">Scheduled for {rev.scheduledFor}</span>
+                      <span className="badge badge-accent">Scheduled for {rev.formattedDate}</span>
+                      {info.patterns.length > 0 && (
+                        <span className="badge badge-neutral">{info.patterns.join(', ')}</span>
+                      )}
                     </div>
                   </div>
                   <div className="rev-right">
@@ -193,6 +341,95 @@ export default function Revisions() {
               );
             })
           )}
+        </div>
+      </div>
+
+      {/* Schedule Manual Revision Modal */}
+      <div className={`modal-overlay ${modalOpen ? 'open' : ''}`}>
+        <div className="modal" style={{ maxWidth: '480px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+            <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 700 }}>Schedule Revision</h3>
+            <button className="icon-btn" onClick={() => setModalOpen(false)}><X size={18} /></button>
+          </div>
+          <p style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '18px' }}>
+            Manually queue a problem for spaced repetition with your own custom focus notes.
+          </p>
+
+          <form onSubmit={handleCreateManualRevision} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <div>
+              <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '6px' }}>
+                Select Problem:
+              </label>
+              <select
+                className="input"
+                value={selectedProblemId}
+                onChange={(e) => setSelectedProblemId(e.target.value)}
+                required
+                style={{ width: '100%' }}
+              >
+                {safeProblems.map(p => (
+                  <option key={p._id || p.id} value={p._id || p.id}>
+                    {p.title} ({p.difficulty} · {(p.patterns || []).join(', ') || 'General'})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '6px' }}>
+                Reason for Revision:
+              </label>
+              <select
+                className="input"
+                value={selectedReason}
+                onChange={(e) => setSelectedReason(e.target.value)}
+                style={{ width: '100%' }}
+              >
+                <option value="LowConfidence">Low Confidence (Rated 1-2 Stars)</option>
+                <option value="HintsUsed">Needed Hints During Attempt</option>
+                <option value="NeedToRevisit">Tricky Variation / Revisit Needed</option>
+                <option value="CouldNotSolve">Struggled with Solution</option>
+                <option value="Manual">Manual Spaced Repetition Practice</option>
+              </select>
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '6px' }}>
+                Your Focus / Notes (Why you want to revise):
+              </label>
+              <textarea
+                className="input"
+                rows={3}
+                placeholder="e.g. Mixed up pointer responsibilities on duplicate edge cases; re-verify boundary condition..."
+                value={focusNote}
+                onChange={(e) => setFocusNote(e.target.value)}
+                style={{ width: '100%', resize: 'vertical' }}
+              />
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '6px' }}>
+                Scheduled Date:
+              </label>
+              <input
+                type="date"
+                className="input"
+                value={scheduledDate}
+                onChange={(e) => setScheduledDate(e.target.value)}
+                required
+                style={{ width: '100%' }}
+              />
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '10px' }}>
+              <button type="button" className="btn btn-secondary" onClick={() => setModalOpen(false)}>
+                Cancel
+              </button>
+              <button type="submit" className="btn btn-primary" disabled={submitting}>
+                {submitting ? 'Scheduling...' : 'Schedule Revision'}
+              </button>
+            </div>
+          </form>
         </div>
       </div>
     </AppShell>
