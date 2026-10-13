@@ -41,6 +41,7 @@ const addProblem = async (req, res) => {
 const listProblem = async (req, res) => {
     try {
         const filter = {
+            userId: req.userId,
             difficulty: req.query.difficulty,
             platform: req.query.platform,
             pattern: req.query.pattern,
@@ -73,7 +74,7 @@ const listProblem = async (req, res) => {
 const getProblemById = async (req, res) => {
     try {
         const { id } = req.params;
-        const problem = await ProblemService.getProblemById(id);
+        const problem = await ProblemService.getProblemById(id, req.userId);
 
         return res.status(200).json({
             success: true,

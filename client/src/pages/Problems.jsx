@@ -250,6 +250,7 @@ export default function Problems() {
                   const probId = p._id || p.id;
                   const isSolved = p.status === 'Solved';
                   const isRev = p.status === 'Needs Revision';
+                  const isInProg = p.status === 'In Progress';
                   return (
                     <tr key={probId}>
                       <td>
@@ -278,11 +279,22 @@ export default function Problems() {
                         {p.estimatedTime || '20 min'}
                       </td>
                       <td>
-                        <span className={`badge ${
-                          isSolved ? 'badge-success' : isRev ? 'badge-danger' : 'badge-neutral'
-                        }`}>
-                          {p.status || 'Not Attempted'}
-                        </span>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', alignItems: 'flex-start' }}>
+                          <span className={`badge ${
+                            isSolved ? 'badge-success' : isRev ? 'badge-danger' : isInProg ? 'badge-warning' : 'badge-neutral'
+                          }`}>
+                            {p.status || 'Not Attempted'}
+                          </span>
+                          {p.attemptCount > 0 && (
+                            <Link
+                              to={p.latestAttemptId ? `/attempts/${p.latestAttemptId}` : `/attempts`}
+                              style={{ fontSize: '11px', color: 'var(--accent)', textDecoration: 'none' }}
+                              title="View latest attempt"
+                            >
+                              {p.attemptCount} attempt{p.attemptCount > 1 ? 's' : ''}
+                            </Link>
+                          )}
+                        </div>
                       </td>
                       <td style={{ textAlign: 'right' }}>
                         <Link to={`/problems/${probId}`} className="btn btn-sm btn-secondary">

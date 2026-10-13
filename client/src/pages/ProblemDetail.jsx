@@ -536,7 +536,7 @@ export default function ProblemDetail() {
           <div className="card meta-item">
             <div className="label">REVISION FOCUS</div>
             <div className="val" style={{ fontSize: '12.5px', color: 'var(--accent)' }}>
-              {problem.lastConfidence <= 2 ? 'High Priority' : 'Regular Cycle'}
+              {problem.lastConfidence < 4 ? 'High Priority' : 'Regular Cycle'}
             </div>
           </div>
         </div>

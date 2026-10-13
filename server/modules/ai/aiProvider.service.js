@@ -84,7 +84,7 @@ const evaluateAttempt = async ({ problem, attempt, patternContext }) => {
           "Content-Type": "application/json"
         },
         body: JSON.stringify({
-          model: "llama-3.3-70b-versatile",
+          model: "openai/gpt-oss-120b",
           messages: [
             { role: "system", content: SYSTEM_PROMPT },
             { role: "user", content: `Evaluate this DSA submission:\n${JSON.stringify(promptData, null, 2)}` }
@@ -259,9 +259,13 @@ const generateAIHint = async ({ problem, code, language, hintLevel }) => {
 You are Ancora's expert DSA Interview Coach giving live hints during a mock interview.
 Your task is to analyze the candidate's CURRENT CODE and give a helpful, targeted HINT without revealing the full solution code or pasting full code snippets.
 
-- For Hint Level 1: Give a subtle directional nudge focusing on pattern & data structure choice based on their code.
-- For Hint Level 2: Point out a specific logic flaw, missed condition, or edge case in their current code.
-- For Hint Level 3: Provide algorithmic guidance on how to restructure or optimize their code.
+CRITICAL COACHING RULES:
+- First carefully analyze what the candidate has ALREADY written in their code.
+- If they ALREADY instantiated and used a HashMap / Map / frequency counter, NEVER tell them "Have you considered using HashMap?". Acknowledge what they've done and guide them on what comes NEXT.
+- If their code already solves the problem via sorting (e.g. sorting all keys takes O(N log N) in Top K Frequent), give an optimization hint (e.g. "Think about how to keep only the top k elements without sorting everything, such as using a Min-Heap of size k or Bucket Sort").
+- For Hint Level 1: A subtle directional nudge or optimization idea tailored specifically to their current code progress.
+- For Hint Level 2: A specific observation about logic, edge cases (empty input, k = array size, negative numbers), or data structures.
+- For Hint Level 3: Algorithmic guidance on how to achieve optimal complexity.
 
 Respond STRICTLY in valid JSON:
 {
@@ -279,7 +283,7 @@ Respond STRICTLY in valid JSON:
           "Content-Type": "application/json"
         },
         body: JSON.stringify({
-          model: "llama-3.3-70b-versatile",
+          model: "openai/gpt-oss-120b",
           messages: [
             { role: "system", content: HINT_SYSTEM_PROMPT },
             { role: "user", content: `Generate hint level ${hintLevel} for this code:\n${JSON.stringify(promptData, null, 2)}` }
@@ -302,10 +306,45 @@ Respond STRICTLY in valid JSON:
     }
   }
 
-  // Fallback heuristic hint based on code presence
+  // Smart heuristic fallback if AI API is unreachable
+  const codeLower = (code || "").toLowerCase();
+  const titleLower = (problem.title || "").toLowerCase();
+  const hasMapInCode = codeLower.includes("hashmap") || codeLower.includes("map.put") || codeLower.includes("dict") || codeLower.includes("unordered_map");
+  const hasTwoPointers = codeLower.includes("left") && codeLower.includes("right") || codeLower.includes("slow") && codeLower.includes("fast");
   const pat = (problem.patterns && problem.patterns[0]) ? problem.patterns[0] : "DSA";
+
+  if (hasMapInCode && (titleLower.includes("top k") || titleLower.includes("frequent"))) {
+    if (hintLevel === 1) {
+      return { hint: "💡 AI Nudge: You've successfully built the frequency map! Sorting all keys takes O(N log N). Can you maintain only the top K elements using a Min-Heap or Bucket Sort?" };
+    } else if (hintLevel === 2) {
+      return { hint: "💡 AI Logic Alert: With a Min-Heap of size k, whenever size exceeds k, poll the minimum element. Time drops to O(N log k)!" };
+    } else {
+      return { hint: "💡 AI Optimization: Bucket Sort groups numbers by their frequency count (0 to N). Scanning buckets from highest to lowest yields O(N) linear time!" };
+    }
+  }
+
+  if (hasMapInCode) {
+    if (hintLevel === 1) {
+      return { hint: `💡 AI Nudge: Your map lookup is in place! Review how you extract or compare values to reach optimal time and space complexity.` };
+    } else if (hintLevel === 2) {
+      return { hint: `💡 AI Logic Alert: Double check duplicate keys and edge cases where values match or input is at boundary extremes.` };
+    } else {
+      return { hint: `💡 AI Guidance: Ensure you are performing constant O(1) average lookups and avoiding redundant iterations.` };
+    }
+  }
+
+  if (hasTwoPointers) {
+    if (hintLevel === 1) {
+      return { hint: `💡 AI Nudge: Pointers are initialized. Carefully verify your movement condition: which pointer advances when a match or condition is satisfied?` };
+    } else if (hintLevel === 2) {
+      return { hint: `💡 AI Logic Alert: Watch out for off-by-one errors and loop termination (while (left < right) vs while (left <= right)).` };
+    } else {
+      return { hint: `💡 AI Guidance: In-place pointer swaps preserve relative order or reduce extra array allocations to O(1) space.` };
+    }
+  }
+
   if (hintLevel === 1) {
-    return { hint: `💡 AI Nudge: Look closely at your ${language} solution. Have you considered using the ${pat} pattern for optimal lookup?` };
+    return { hint: `💡 AI Nudge: Look closely at your ${language} solution. Have you considered applying the ${pat} pattern to optimize this?` };
   } else if (hintLevel === 2) {
     return { hint: `💡 AI Logic Alert: Check your loop termination and edge conditions (empty input, single element, or extreme boundary values).` };
   } else {
@@ -369,7 +408,7 @@ Respond STRICTLY with valid JSON matching this exact structure:
           "Content-Type": "application/json"
         },
         body: JSON.stringify({
-          model: "llama-3.3-70b-versatile",
+          model: "openai/gpt-oss-120b",
           messages: [
             { role: "system", content: "You are a master DSA curriculum architect and educator. Output strictly valid JSON." },
             { role: "user", content: PATTERN_PROMPT }

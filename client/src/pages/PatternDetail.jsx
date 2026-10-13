@@ -122,7 +122,7 @@ export default function PatternDetail() {
               </span>
               <span className="badge badge-accent">Confidence: {pattern.avgConfidence} / 5 ⭐</span>
               <span className="badge badge-neutral">
-                {pattern.solved || 0} / {problems.length} Solved
+                {problems.filter(p => p.status === 'Solved').length} / {problems.length} Solved
               </span>
               <span className="badge" style={{ background: 'var(--surface-hover)', border: '1px solid var(--border)' }}>
                 {problems.length} Problem{problems.length !== 1 ? 's' : ''} Tagged
@@ -390,12 +390,18 @@ export default function PatternDetail() {
                       <th>Difficulty</th>
                       <th>Platform</th>
                       <th>Status</th>
+                      <th>Attempts</th>
                       <th style={{ textAlign: 'right' }}>Action</th>
                     </tr>
                   </thead>
                   <tbody>
                     {paginatedProblems.map((p) => {
                       const probId = p._id || p.id;
+                      const isSolved = p.status === 'Solved';
+                      const isRev = p.status === 'Needs Revision';
+                      const isInProg = p.status === 'In Progress';
+                      const attemptsCount = p.attemptCount || 0;
+
                       return (
                         <tr key={probId}>
                           <td className="problem-name" style={{ fontWeight: 600 }}>
@@ -414,7 +420,23 @@ export default function PatternDetail() {
                             </span>
                           </td>
                           <td>
-                            <span className="badge badge-neutral">{p.status || 'Not Attempted'}</span>
+                            <span className={`badge ${isSolved ? 'badge-success' : isRev ? 'badge-danger' : isInProg ? 'badge-warning' : 'badge-neutral'}`}>
+                              {p.status || 'Not Attempted'}
+                            </span>
+                          </td>
+                          <td>
+                            {attemptsCount > 0 ? (
+                              <Link
+                                to={p.latestAttemptId ? `/attempts/${p.latestAttemptId}` : `/attempts`}
+                                className="badge badge-accent"
+                                style={{ textDecoration: 'none', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                                title="Click to view attempt logs"
+                              >
+                                {attemptsCount} attempt{attemptsCount !== 1 ? 's' : ''}
+                              </Link>
+                            ) : (
+                              <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>0 attempts</span>
+                            )}
                           </td>
                           <td style={{ textAlign: 'right' }}>
                             <Link to={`/problems/${probId}`} className="btn btn-sm btn-secondary">

@@ -126,13 +126,10 @@ const getPersonalizedRecommendations = async (userId) => {
       patternExposure[0];
   }
 
-  // 3. Select Next Problem based on Difficulty Progression
+  // 3. Select Next Problem based on Difficulty Progression in active pattern
   let recommendedProblem = null;
 
-  if (pendingRevisions.length > 0) {
-    // Top priority: Overdue / Pending Revisions
-    recommendedProblem = pendingRevisions[0].problemId;
-  } else if (targetPattern) {
+  if (targetPattern) {
     const targetKey = targetPattern.name.toLowerCase().trim();
     const patternProblems = patternMap[targetKey]?.problems || [];
     const unattemptedInPattern = patternProblems.filter(

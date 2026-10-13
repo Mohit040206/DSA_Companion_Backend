@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 const Attempt=require("./attempt.model")
 const Problem=require("../problem/problem.model")
 const Revision=require("../revision/revision.model")
+const RevisionService = require("../revision/revision.service")
 const evaluationService = require("../ai/evaluation.service")
 
 const normalizeOutcome = (raw) => {
@@ -185,21 +186,58 @@ const submitAttempt=async(userId,attemptId,data)=>{
 
     // Update any pending revision for this problem safely
     try {
-        const revision = await Revision.findOne({
-            userId,
-            problemId: attempt.problemId,
-            status: "Pending"
-        });
-
-        if (revision) {
-            revision.status = "Completed";
-            revision.completedAt = new Date();
-            revision.completedByAttemptId = attempt._id;
-            await revision.save();
-            console.log(`[attempt.service:submitAttempt] Completed pending revision ${revision._id}`);
+        const updateRes = await Revision.updateMany(
+            {
+                userId,
+                problemId: attempt.problemId,
+                status: "Pending"
+            },
+            {
+                $set: {
+                    status: "Completed",
+                    completedAt: new Date(),
+                    completedByAttemptId: attempt._id
+                }
+            }
+        );
+        if (updateRes.modifiedCount > 0) {
+            console.log(`[attempt.service:submitAttempt] Completed ${updateRes.modifiedCount} pending revision(s) for problem ${attempt.problemId}`);
         }
     } catch (revErr) {
         console.warn(`[attempt.service:submitAttempt] Non-fatal revision update warning:`, revErr.message);
+    }
+
+    // Auto-schedule new revision if user had confidence < 4 stars, used hints, or couldn't solve cleanly
+    const needsFollowUpRevision = 
+        attempt.confidence < 4 || 
+        attempt.hintsUsed > 0 || 
+        attempt.outcome !== "Solved" || 
+        data.needsRevision === true;
+
+    if (needsFollowUpRevision) {
+        try {
+            const revReason = attempt.confidence < 4 
+                ? "LowConfidence" 
+                : (attempt.hintsUsed > 0 ? "HintsUsed" : "NeedToRevisit");
+
+            const revFocus = data.keyInsight 
+                ? `Reinforce: ${data.keyInsight}` 
+                : (attempt.confidence < 4 
+                    ? `Confidence rating was ${attempt.confidence}/5 ⭐ (< 4 stars). Solidify pattern approach without hesitation.` 
+                    : "Review edge cases and pattern mechanics.");
+
+            await RevisionService.createRevision(
+                userId,
+                attempt.problemId,
+                attempt._id,
+                revReason,
+                revFocus,
+                new Date()
+            );
+            console.log(`[attempt.service:submitAttempt] Auto-scheduled revision for problem ${attempt.problemId} due to ${revReason} (confidence=${attempt.confidence})`);
+        } catch (autoRevErr) {
+            console.warn(`[attempt.service:submitAttempt] Non-fatal auto-revision error:`, autoRevErr.message);
+        }
     }
 
     // ALWAYS persist Attempt in MongoDB FIRST

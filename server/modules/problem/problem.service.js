@@ -1,4 +1,6 @@
 const Problem = require("./problem.model");
+const Attempt = require("../attempt/attempt.model");
+const Revision = require("../revision/revision.model");
 const PatternService = require("../pattern/pattern.service");
 
 const addProblem = async (problemData) => {
@@ -65,22 +67,105 @@ const getAllProblem = async (filters = {}) => {
     if (filters.tier && filters.tier !== 'all') {
         query.tier = filters.tier;
     }
-    if (filters.status && filters.status !== 'All') {
-        query.status = filters.status;
-    }
     if (filters.search) {
         query.title = { $regex: filters.search, $options: "i" };
     }
+
+    // User-specific progress mapping
+    let userAttemptMap = new Map();
+    let pendingRevisionSet = new Set();
+
+    if (filters.userId) {
+        try {
+            const [userAttempts, pendingRevisions] = await Promise.all([
+                Attempt.find({ userId: filters.userId })
+                    .select("problemId outcome confidence hintsUsed createdAt")
+                    .sort({ createdAt: -1 })
+                    .lean(),
+                Revision.find({ userId: filters.userId, status: "Pending" })
+                    .select("problemId")
+                    .lean()
+            ]);
+
+            pendingRevisions.forEach(r => {
+                if (r.problemId) pendingRevisionSet.add(r.problemId.toString());
+            });
+
+            userAttempts.forEach(att => {
+                if (!att.problemId) return;
+                const pIdStr = att.problemId.toString();
+                const isSolvedOutcome = att.outcome && att.outcome.toLowerCase().startsWith("solved");
+                const existing = userAttemptMap.get(pIdStr);
+                if (!existing) {
+                    userAttemptMap.set(pIdStr, {
+                        attemptCount: 1,
+                        latestAttemptId: att._id,
+                        isSolved: isSolvedOutcome
+                    });
+                } else {
+                    existing.attemptCount += 1;
+                    if (isSolvedOutcome) existing.isSolved = true;
+                }
+            });
+
+            // Filter by user-computed status if requested
+            if (filters.status && filters.status !== 'All') {
+                if (filters.status === 'Solved') {
+                    const solvedIds = Array.from(userAttemptMap.entries())
+                        .filter(([id, s]) => s.isSolved && !pendingRevisionSet.has(id))
+                        .map(([id]) => id);
+                    query._id = { $in: solvedIds };
+                } else if (filters.status === 'Needs Revision') {
+                    query._id = { $in: Array.from(pendingRevisionSet) };
+                } else if (filters.status === 'In Progress') {
+                    const inProgIds = Array.from(userAttemptMap.entries())
+                        .filter(([id, s]) => !s.isSolved && !pendingRevisionSet.has(id))
+                        .map(([id]) => id);
+                    query._id = { $in: inProgIds };
+                } else if (filters.status === 'Not Attempted') {
+                    const attemptedIds = Array.from(userAttemptMap.keys());
+                    query._id = { $nin: attemptedIds };
+                }
+            }
+        } catch (err) {
+            console.warn("Error fetching user progress in getAllProblem:", err.message);
+        }
+    } else if (filters.status && filters.status !== 'All') {
+        query.status = filters.status;
+    }
+
+    const enrichProblem = (p) => {
+        const pIdStr = p._id.toString();
+        const userStat = userAttemptMap.get(pIdStr);
+        const hasPendingRev = pendingRevisionSet.has(pIdStr);
+
+        let status = "Not Attempted";
+        if (hasPendingRev) {
+            status = "Needs Revision";
+        } else if (userStat && userStat.isSolved) {
+            status = "Solved";
+        } else if (userStat && userStat.attemptCount > 0) {
+            status = "In Progress";
+        }
+
+        return {
+            ...p,
+            status,
+            attemptCount: userStat ? userStat.attemptCount : 0,
+            latestAttemptId: userStat ? userStat.latestAttemptId : null
+        };
+    };
 
     const page = Math.max(1, parseInt(filters.page) || 1);
     const limit = filters.limit !== undefined ? parseInt(filters.limit) : 15;
 
     // If explicit all=true or limit <= 0, return all records
     if (limit <= 0 || filters.all === true || filters.all === 'true') {
-        const problems = await Problem.find(query)
+        const rawProblems = await Problem.find(query)
             .select("title difficulty platform patterns estimatedTime status url order tier concepts createdBy createdAt")
             .sort({ order: 1, createdAt: 1 })
             .lean();
+        const problems = rawProblems.map(enrichProblem);
         return {
             problems,
             pagination: {
@@ -95,7 +180,7 @@ const getAllProblem = async (filters = {}) => {
     }
 
     const skip = (page - 1) * limit;
-    const [problems, total] = await Promise.all([
+    const [rawProblems, total] = await Promise.all([
         Problem.find(query)
             .select("title difficulty platform patterns estimatedTime status url order tier concepts createdBy createdAt")
             .sort({ order: 1, createdAt: 1 })
@@ -105,6 +190,7 @@ const getAllProblem = async (filters = {}) => {
         Problem.countDocuments(query)
     ]);
 
+    const problems = rawProblems.map(enrichProblem);
     const totalPages = Math.ceil(total / limit) || 1;
 
     return {
@@ -120,14 +206,40 @@ const getAllProblem = async (filters = {}) => {
     };
 };
 
-const getProblemById = async (id) => {
+const getProblemById = async (id, userId = null) => {
     try {
-        const problem = await Problem.findById(id).populate("createdBy", "name username email");
+        const problem = await Problem.findById(id).populate("createdBy", "name username email").lean();
         if (!problem) {
             const error = new Error("Problem not found");
             error.statusCode = 404;
             throw error;
         }
+
+        if (userId) {
+            const [userAttempts, pendingRev] = await Promise.all([
+                Attempt.find({ userId, problemId: id }).sort({ createdAt: -1 }).lean(),
+                Revision.findOne({ userId, problemId: id, status: "Pending" }).lean()
+            ]);
+
+            const attemptCount = userAttempts.length;
+            const latestAttempt = userAttempts[0] || null;
+            const isSolved = userAttempts.some(a => a.outcome && a.outcome.toLowerCase().startsWith("solved"));
+
+            let status = "Not Attempted";
+            if (pendingRev) {
+                status = "Needs Revision";
+            } else if (isSolved) {
+                status = "Solved";
+            } else if (attemptCount > 0) {
+                status = "In Progress";
+            }
+
+            problem.status = status;
+            problem.attemptCount = attemptCount;
+            problem.latestAttemptId = latestAttempt ? latestAttempt._id : null;
+        }
+
+        return problem;
         return problem;
     } catch (err) {
         if (err.name === 'CastError') {
