@@ -20,6 +20,7 @@ const userRoutes = require("./modules/user/user.route");
 const aiRoutes = require("./modules/ai/ai.route");
 const companyPrepRoutes = require("./modules/companyPrep/companyPrep.route");
 const patternRoutes = require("./modules/pattern/pattern.route");
+const analyticsRoutes = require("./modules/analytics/analytics.route");
 
 dotenv.config();
 
@@ -49,5 +50,6 @@ app.use("/api/user", userRoutes);
 app.use("/api/ai", aiRoutes);
 app.use("/api/company-prep", companyPrepRoutes);
 app.use("/api/pattern", patternRoutes);
+app.use("/api/analytics", analyticsRoutes);
 
 module.exports = app;

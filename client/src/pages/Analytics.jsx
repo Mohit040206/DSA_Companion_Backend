@@ -17,32 +17,23 @@ import {
   Layers,
   ArrowUpRight
 } from 'lucide-react';
-import { attemptAPI, revisionAPI } from '../services/api';
+import { analyticsAPI } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { Link } from 'react-router-dom';
 
 export default function Analytics() {
   const { user } = useAuth();
   const [loading, setLoading] = useState(true);
-  const [attempts, setAttempts] = useState([]);
-  const [revisions, setRevisions] = useState([]);
-
-  // Flag: Strictly restrict demo/seeded telemetry presentation to mohit@example.com
-  const isDemoAccount = user?.email === 'mohit@example.com';
+  const [telemetry, setTelemetry] = useState(null);
 
   useEffect(() => {
     async function loadAnalytics() {
       try {
-        const [attData, revData] = await Promise.all([
-          attemptAPI.getAll({ all: true }).catch(() => []),
-          revisionAPI.getAll({ all: true }).catch(() => [])
-        ]);
-        setAttempts(Array.isArray(attData) ? attData : []);
-        setRevisions(Array.isArray(revData) ? revData : []);
+        const data = await analyticsAPI.getTelemetry();
+        setTelemetry(data);
       } catch (err) {
-        console.error('Failed to load analytics:', err);
-        setAttempts([]);
-        setRevisions([]);
+        console.error('Failed to load analytics telemetry:', err);
+        setTelemetry(null);
       } finally {
         setLoading(false);
       }
@@ -50,127 +41,39 @@ export default function Analytics() {
     loadAnalytics();
   }, []);
 
-  // Compute metrics strictly from actual database attempts
-  const totalAttempts = attempts.length;
+  // Telemetry strictly delivered from backend MongoDB analytics service
+  const totalAttempts = telemetry?.totalAttempts || 0;
+  const avgConfidence = telemetry?.avgConfidence || '0.0';
+  const hintReliancePct = telemetry?.autonomyPct ?? 0;
+  const activePatternsCount = telemetry?.activePatternsCount || 0;
+  const revisionsQueued = telemetry?.revisionsQueued || 0;
 
-  const solvedClean = attempts.filter(
-    a => (a.outcome === 'Solved' || a.outcome === 'SolvedClean') && (!a.hintsUsed || a.hintsUsed === 0)
-  ).length;
-
-  const solvedWithHints = attempts.filter(
-    a => a.outcome === 'SolvedWithHints' || a.outcome === 'Solved with hints' || (a.hintsUsed > 0 && a.outcome === 'Solved')
-  ).length;
-
-  const solvedWithHelp = attempts.filter(
-    a => a.outcome === 'SolvedWithExternalHelp' || a.outcome === 'Solved with external help' || a.outcome === 'NeedSolution'
-  ).length;
-
-  const couldNotSolve = attempts.filter(
-    a => a.outcome === 'CouldNotSolve' || a.outcome === 'Could not solve'
-  ).length;
-
-  const completedAttempts = attempts.filter(a => a.completedAt || a.createdAt);
-  const hintReliancePct = completedAttempts.length > 0
-    ? Math.round((solvedClean / completedAttempts.length) * 100)
-    : 0;
-
-  // Confidence calculations
-  const confidenceRatings = attempts
-    .map(a => Number(a.confidence))
-    .filter(c => !isNaN(c) && c > 0);
-
-  const avgConfidence = confidenceRatings.length > 0
-    ? (confidenceRatings.reduce((sum, val) => sum + val, 0) / confidenceRatings.length).toFixed(1)
-    : '0.0';
-
-  // Pattern detection from attempts
-  const patternStats = {};
-  attempts.forEach(a => {
-    const pats = a.problemId?.patterns || a.patterns || ['DSA Core'];
-    pats.forEach(p => {
-      if (!patternStats[p]) {
-        patternStats[p] = { total: 0, solved: 0 };
-      }
-      patternStats[p].total++;
-      if (a.outcome === 'Solved' || a.outcome === 'SolvedClean' || a.outcome === 'SolvedWithHints') {
-        patternStats[p].solved++;
-      }
-    });
-  });
-
-  const activePatternsCount = Object.keys(patternStats).length;
-  const revisionsQueued = revisions.filter(r => r.status === 'Pending').length;
-
-  // Weekly problem velocity calculation (last 5 weeks)
-  const now = new Date();
-  const weekSolved = [0, 0, 0, 0, 0];
-  const weekRevisions = [0, 0, 0, 0, 0];
-
-  attempts.forEach(a => {
-    const date = new Date(a.completedAt || a.createdAt || now);
-    const diffWeeks = Math.floor((now - date) / (7 * 24 * 60 * 60 * 1000));
-    if (diffWeeks >= 0 && diffWeeks < 5) {
-      weekSolved[4 - diffWeeks]++;
-    }
-  });
-
-  revisions.forEach(r => {
-    const date = new Date(r.completedAt || r.scheduledFor || r.createdAt || now);
-    const diffWeeks = Math.floor((now - date) / (7 * 24 * 60 * 60 * 1000));
-    if (diffWeeks >= 0 && diffWeeks < 5) {
-      weekRevisions[4 - diffWeeks]++;
-    }
-  });
-
-  // Strict Data Isolation:
-  // For other accounts: strictly use their real weekly numbers!
-  // For mohit@example.com: display balanced 5-week trajectory
-  const displayWeekSolved = isDemoAccount
-    ? weekSolved.map((val, i) => Math.max(val, [4, 5, 6, 5, 4][i]))
-    : weekSolved;
-
-  const displayWeekRevisions = isDemoAccount
-    ? weekRevisions.map((val, i) => Math.max(val, [1, 2, 2, 1, 3][i]))
-    : weekRevisions;
-
-  const maxWeekly = Math.max(...displayWeekSolved, ...displayWeekRevisions, 1);
-
-  // Outcome distribution slices
-  const outcomeData = [
-    { label: 'Solved Clean', count: solvedClean, color: '#35B779', pct: totalAttempts > 0 ? Math.round((solvedClean / totalAttempts) * 100) : 0 },
-    { label: 'Solved with Hints', count: solvedWithHints, color: '#38bdf8', pct: totalAttempts > 0 ? Math.round((solvedWithHints / totalAttempts) * 100) : 0 },
-    { label: 'External Help', count: solvedWithHelp, color: '#F0A63A', pct: totalAttempts > 0 ? Math.round((solvedWithHelp / totalAttempts) * 100) : 0 },
-    { label: 'Could Not Solve', count: couldNotSolve, color: '#E0646B', pct: totalAttempts > 0 ? Math.round((couldNotSolve / totalAttempts) * 100) : 0 },
+  const outcomeData = telemetry?.outcomeData || [
+    { label: 'Solved Clean', count: 0, color: '#35B779', pct: 0 },
+    { label: 'Solved with Hints', count: 0, color: '#38bdf8', pct: 0 },
+    { label: 'External Help', count: 0, color: '#F0A63A', pct: 0 },
+    { label: 'Could Not Solve', count: 0, color: '#E0646B', pct: 0 },
   ];
 
-  // Specific Callouts for Landmark Attempts:
-  // For demo account: show reference landmark callouts
-  // For regular accounts: dynamically derive from user's actual attempts
-  const landmarkCallouts = isDemoAccount
-    ? [
-        { title: 'Valid Anagram', rating: '5 ⭐', status: 'Solved Clean', x: 75, y: 88, color: '#35B779' },
-        { title: 'Two Sum', rating: '4 ⭐', status: 'Solved with hints', x: 175, y: 110, color: '#38bdf8' },
-        { title: 'Subarray Sum', rating: '4 ⭐', status: 'Solved with hints', x: 340, y: 105, color: '#38bdf8' },
-        { title: 'Consecutive Seq', rating: '5 ⭐', status: 'Solved Clean', x: 440, y: 65, color: '#35B779' },
-      ]
-    : attempts.slice(0, 4).map((a, idx) => {
-        const isClean = (a.outcome === 'Solved' || a.outcome === 'SolvedClean') && (!a.hintsUsed || a.hintsUsed === 0);
-        const xPos = [75, 175, 340, 440][idx] || 100;
-        const yPos = [88, 110, 105, 65][idx] || 80;
-        return {
-          title: a.problemId?.title || a.problemTitle || `Problem ${idx + 1}`,
-          rating: `${a.confidence || 4} ⭐`,
-          status: isClean ? 'Solved Clean' : (a.hintsUsed > 0 ? 'Solved with hints' : a.outcome),
-          x: xPos,
-          y: yPos,
-          color: isClean ? '#35B779' : '#38bdf8'
-        };
-      });
+  const strongPatterns = telemetry?.strongPatterns || [];
+  const weakPatterns = telemetry?.weakPatterns || [];
 
-  // Pending Revision Alert
-  const pendingRev = revisions.find(r => r.status === 'Pending');
-  const alertProblemTitle = pendingRev?.problemId?.title || (isDemoAccount ? 'Two Sum' : null);
-  const alertPattern = pendingRev?.problemId?.patterns?.[0] || (isDemoAccount ? 'HashMap' : 'Pattern Revision');
+  const weeklyVelocity = telemetry?.weeklyVelocity || [
+    { week: 'Wk 1', solved: 0, revisions: 0 },
+    { week: 'Wk 2', solved: 0, revisions: 0 },
+    { week: 'Wk 3', solved: 0, revisions: 0 },
+    { week: 'Wk 4', solved: 0, revisions: 0 },
+    { week: 'Wk 5', solved: 0, revisions: 0 },
+  ];
+
+  const maxWeekly = Math.max(
+    ...weeklyVelocity.map(w => Math.max(w.solved || 0, w.revisions || 0)),
+    1
+  );
+
+  const landmarkCallouts = telemetry?.landmarkCallouts || [];
+  const ebbinghausNodes = telemetry?.ebbinghausNodes || [];
+  const urgentAlert = telemetry?.urgentAlert || null;
 
   return (
     <AppShell title="Analytics & Progress" crumb="Prepare">
@@ -407,7 +310,9 @@ export default function Analytics() {
                     {landmarkCallouts.map((callout, cIdx) => (
                       <g key={cIdx} transform={`translate(${callout.x}, ${callout.y})`}>
                         <rect width="105" height="38" rx="6" fill="var(--surface-card)" stroke={callout.color} strokeWidth="1" filter="drop-shadow(0 2px 6px rgba(0,0,0,0.15))" />
-                        <text x="52" y="16" fill="var(--text)" fontSize="10.5" fontWeight="700" textAnchor="middle">{callout.title}</text>
+                        <text x="52" y="16" fill="var(--text)" fontSize="10.5" fontWeight="700" textAnchor="middle">
+                          {callout.title.length > 13 ? callout.title.substring(0, 12) + '…' : callout.title}
+                        </text>
                         <text x="52" y="29" fill={callout.color} fontSize="9.5" fontWeight="600" textAnchor="middle">{callout.status} • {callout.rating}</text>
                       </g>
                     ))}
@@ -473,69 +378,63 @@ export default function Analytics() {
                     {/* Strong Branch */}
                     <div className="pattern-branch-group">
                       <div className="pattern-branch-label" style={{ color: '#35B779' }}>
-                        ● Strong Mastery
+                        ● Strong Mastery (≥70%)
                       </div>
-                      <div className="pattern-node-pill">
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <span style={{ fontSize: 13 }}>🧩</span>
-                          <strong>HashMap / HashSet</strong>
+                      {strongPatterns.length > 0 ? (
+                        strongPatterns.map((pat, idx) => {
+                          const offset = Math.max(0, 50 - (pat.pct / 100) * 50);
+                          return (
+                            <div key={idx} className="pattern-node-pill">
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                <span style={{ fontSize: 13 }}>{pat.icon || '🧩'}</span>
+                                <strong>{pat.name}</strong>
+                              </div>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{pat.solved}/{pat.total}</span>
+                                <svg width="18" height="18" viewBox="0 0 20 20" style={{ transform: 'rotate(-90deg)' }}>
+                                  <circle cx="10" cy="10" r="8" fill="none" stroke="var(--border)" strokeWidth="2.5" />
+                                  <circle cx="10" cy="10" r="8" fill="none" stroke="#35B779" strokeWidth="2.5" strokeDasharray="50" strokeDashoffset={offset} />
+                                </svg>
+                              </div>
+                            </div>
+                          );
+                        })
+                      ) : (
+                        <div style={{ fontSize: 11.5, color: 'var(--text-muted)', padding: '6px 10px', fontStyle: 'italic' }}>
+                          No strong patterns recorded yet
                         </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{patternStats['HashMap'] ? `${patternStats['HashMap'].solved}/${patternStats['HashMap'].total}` : '6/6'}</span>
-                          <svg width="18" height="18" viewBox="0 0 20 20" style={{ transform: 'rotate(-90deg)' }}>
-                            <circle cx="10" cy="10" r="8" fill="none" stroke="var(--border)" strokeWidth="2.5" />
-                            <circle cx="10" cy="10" r="8" fill="none" stroke="#35B779" strokeWidth="2.5" strokeDasharray="50" strokeDashoffset="5" />
-                          </svg>
-                        </div>
-                      </div>
-
-                      <div className="pattern-node-pill">
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <span style={{ fontSize: 13 }}>↔️</span>
-                          <strong>Two Pointers</strong>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{patternStats['Two Pointers'] ? `${patternStats['Two Pointers'].solved}/${patternStats['Two Pointers'].total}` : '4/4'}</span>
-                          <svg width="18" height="18" viewBox="0 0 20 20" style={{ transform: 'rotate(-90deg)' }}>
-                            <circle cx="10" cy="10" r="8" fill="none" stroke="var(--border)" strokeWidth="2.5" />
-                            <circle cx="10" cy="10" r="8" fill="none" stroke="#35B779" strokeWidth="2.5" strokeDasharray="50" strokeDashoffset="0" />
-                          </svg>
-                        </div>
-                      </div>
+                      )}
                     </div>
 
-                    {/* Weak / Unexplored Branch */}
+                    {/* Weak / In Revision Branch */}
                     <div className="pattern-branch-group">
                       <div className="pattern-branch-label" style={{ color: '#F0A63A' }}>
-                        ▲ Weak / In Revision
+                        ▲ In Revision / Needs Focus (&lt;70%)
                       </div>
-                      <div className="pattern-node-pill">
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <span style={{ fontSize: 13 }}>∑</span>
-                          <strong>Prefix Sum</strong>
+                      {weakPatterns.length > 0 ? (
+                        weakPatterns.map((pat, idx) => {
+                          const offset = Math.max(0, 50 - (pat.pct / 100) * 50);
+                          return (
+                            <div key={idx} className="pattern-node-pill">
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                <span style={{ fontSize: 13 }}>{pat.icon || '∑'}</span>
+                                <strong>{pat.name}</strong>
+                              </div>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{pat.solved}/{pat.total}</span>
+                                <svg width="18" height="18" viewBox="0 0 20 20" style={{ transform: 'rotate(-90deg)' }}>
+                                  <circle cx="10" cy="10" r="8" fill="none" stroke="var(--border)" strokeWidth="2.5" />
+                                  <circle cx="10" cy="10" r="8" fill="none" stroke="#F0A63A" strokeWidth="2.5" strokeDasharray="50" strokeDashoffset={offset} />
+                                </svg>
+                              </div>
+                            </div>
+                          );
+                        })
+                      ) : (
+                        <div style={{ fontSize: 11.5, color: 'var(--text-muted)', padding: '6px 10px', fontStyle: 'italic' }}>
+                          No patterns currently flagged for revision
                         </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{patternStats['Prefix Sum'] ? `${patternStats['Prefix Sum'].solved}/${patternStats['Prefix Sum'].total}` : '2/3'}</span>
-                          <svg width="18" height="18" viewBox="0 0 20 20" style={{ transform: 'rotate(-90deg)' }}>
-                            <circle cx="10" cy="10" r="8" fill="none" stroke="var(--border)" strokeWidth="2.5" />
-                            <circle cx="10" cy="10" r="8" fill="none" stroke="#F0A63A" strokeWidth="2.5" strokeDasharray="50" strokeDashoffset="18" />
-                          </svg>
-                        </div>
-                      </div>
-
-                      <div className="pattern-node-pill">
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <span style={{ fontSize: 13 }}>🪟</span>
-                          <strong>Sliding Window</strong>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{patternStats['Sliding Window'] ? `${patternStats['Sliding Window'].solved}/${patternStats['Sliding Window'].total}` : '1/3'}</span>
-                          <svg width="18" height="18" viewBox="0 0 20 20" style={{ transform: 'rotate(-90deg)' }}>
-                            <circle cx="10" cy="10" r="8" fill="none" stroke="var(--border)" strokeWidth="2.5" />
-                            <circle cx="10" cy="10" r="8" fill="none" stroke="#E0646B" strokeWidth="2.5" strokeDasharray="50" strokeDashoffset="32" />
-                          </svg>
-                        </div>
-                      </div>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -581,8 +480,9 @@ export default function Analytics() {
 
                 {/* Grouped Dual Bar Chart */}
                 <div style={{ height: 180, display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', padding: '10px 10px 0', borderBottom: '1px solid var(--border)' }}>
-                  {displayWeekSolved.map((solvedVal, idx) => {
-                    const revVal = displayWeekRevisions[idx] || 0;
+                  {weeklyVelocity.map((w, idx) => {
+                    const solvedVal = w.solved || 0;
+                    const revVal = w.revisions || 0;
                     const solvedHeight = Math.max(8, (solvedVal / maxWeekly) * 140);
                     const revHeight = Math.max(6, (revVal / maxWeekly) * 140);
 
@@ -618,7 +518,7 @@ export default function Analytics() {
                           </div>
                         </div>
                         <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-muted)', marginTop: 8 }}>
-                          Wk {idx + 1}
+                          {w.week || `Wk ${idx + 1}`}
                         </span>
                       </div>
                     );
@@ -662,38 +562,35 @@ export default function Analytics() {
                       strokeLinecap="round"
                     />
 
-                    {/* Anchor / Recall Nodes */}
-                    <circle cx="50" cy="30" r="5" fill="#38bdf8" stroke="#fff" strokeWidth="1.5" />
-                    <g transform="translate(40, -5)">
-                      <rect width="90" height="22" rx="4" fill="var(--surface-card)" stroke="#38bdf8" strokeWidth="1" />
-                      <text x="45" y="14" fill="var(--text)" fontSize="9" fontWeight="700" textAnchor="middle">
-                        {isDemoAccount ? 'Valid Anagram (92%)' : (attempts[0]?.problemId?.title || 'Retention: 90%')}
-                      </text>
-                    </g>
-
-                    <circle cx="210" cy="72" r="5" fill="#F0A63A" stroke="#fff" strokeWidth="1.5" />
-                    <g transform="translate(170, 40)">
-                      <rect width="90" height="22" rx="4" fill="var(--surface-card)" stroke="#F0A63A" strokeWidth="1" />
-                      <text x="45" y="14" fill="var(--text)" fontSize="9" fontWeight="700" textAnchor="middle">
-                        {isDemoAccount ? 'Group Anagrams (65%)' : (attempts[1]?.problemId?.title || 'Retention: 65%')}
-                      </text>
-                    </g>
-
-                    <circle cx="360" cy="103" r="6" fill="#E0646B" stroke="#fff" strokeWidth="2" />
+                    {/* Anchor / Recall Nodes from Telemetry */}
+                    {ebbinghausNodes.map((node, nIdx) => (
+                      <g key={nIdx}>
+                        <circle cx={node.cx} cy={node.cy} r="5" fill={node.color} stroke="#fff" strokeWidth="1.5" />
+                        <g transform={`translate(${node.cx - 48}, ${node.cy > 60 ? node.cy - 35 : node.cy + 12})`}>
+                          <rect width="96" height="22" rx="4" fill="var(--surface-card)" stroke={node.color} strokeWidth="1" />
+                          <text x="48" y="14" fill="var(--text)" fontSize="9" fontWeight="700" textAnchor="middle">
+                            {node.title.length > 11 ? node.title.substring(0, 10) + '…' : node.title} ({node.retentionPct}%)
+                          </text>
+                        </g>
+                      </g>
+                    ))}
                   </svg>
                 </div>
 
                 {/* Review Needed Alert Box */}
-                {alertProblemTitle ? (
+                {urgentAlert ? (
                   <div className="memory-alert-card">
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                       <span style={{ fontSize: 16 }}>⚓</span>
                       <div>
-                        <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text)' }}>
-                          {alertProblemTitle} <span style={{ color: 'var(--text-muted)', fontWeight: 500 }}>• {alertPattern}</span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text)' }}>
+                            {urgentAlert.title}
+                          </span>
+                          <span style={{ color: 'var(--text-muted)', fontSize: 11, fontWeight: 500 }}>• {urgentAlert.pattern}</span>
                         </div>
                         <div style={{ fontSize: 11.5, color: '#E0646B', fontWeight: 600 }}>
-                          Review Needed: 12 Hours (Retention below 40%)
+                          Review Needed: {urgentAlert.reason === 'LowConfidence' ? 'Low Confidence Flag (Rating < 4 ⭐)' : 'Scheduled Revision'}
                         </div>
                       </div>
                     </div>

@@ -307,10 +307,14 @@ export const patternAPI = {
 
         // Compute status for each pattern
         Object.values(map).forEach(pat => {
-          const ratio = pat.count > 0 ? pat.solved / pat.count : 0;
-          if (ratio >= 0.7) pat.status = 'Strong';
-          else if (pat.revisions > 0) pat.status = 'Needs attention';
-          else pat.status = 'Developing';
+          if (pat.attempted === 0 && pat.solved === 0 && pat.revisions === 0) {
+            pat.status = 'Unexplored';
+          } else {
+            const ratio = pat.count > 0 ? pat.solved / pat.count : 0;
+            if (ratio >= 0.7) pat.status = 'Strong';
+            else if (pat.revisions > 0) pat.status = 'Needs attention';
+            else pat.status = 'Developing';
+          }
         });
 
         return Object.values(map);
@@ -429,6 +433,16 @@ export const companyPrepAPI = {
   refreshPlan: async () => {
     const res = await client.post('/company-prep/refresh');
     return res.data.data || res.data;
+  }
+};
+
+// ──────────────────────────────────────────────
+// ANALYTICS & TELEMETRY API
+// ──────────────────────────────────────────────
+export const analyticsAPI = {
+  getTelemetry: async () => {
+    const res = await client.get('/analytics');
+    return res.data?.data || res.data;
   }
 };
 
