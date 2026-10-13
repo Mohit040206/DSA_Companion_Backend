@@ -3,12 +3,14 @@ import { Link, useNavigate } from 'react-router-dom';
 import AppShell from '../components/layout/AppShell';
 import { attemptAPI, problemAPI } from '../services/api';
 import { useToast } from '../components/common/Toast';
-import { History, ArrowRight, Filter, Clock, CheckCircle2, ChevronLeft, ChevronRight, UploadCloud, X, FileDown } from 'lucide-react';
+import ExtendedAttemptCard from '../components/attempts/ExtendedAttemptCard';
+import { History, ArrowRight, Filter, Clock, CheckCircle2, ChevronLeft, ChevronRight, UploadCloud, X, FileDown, BookOpen, List } from 'lucide-react';
 
 export default function AttemptHistory() {
   const [attempts, setAttempts] = useState([]);
   const [problems, setProblems] = useState([]);
   const [filter, setFilter] = useState('All');
+  const [viewMode, setViewMode] = useState('timeline'); // 'timeline' (compact) | 'journal' (extended)
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(15);
   const [totalCount, setTotalCount] = useState(0);
@@ -190,8 +192,8 @@ export default function AttemptHistory() {
           </button>
         </div>
 
-        {/* Filters */}
-        <div className="toolbar">
+        {/* Filters & View Switcher */}
+        <div className="toolbar" style={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
             {['All', 'Solved', 'Hints', 'Unsolved'].map(f => (
               <button
@@ -203,9 +205,26 @@ export default function AttemptHistory() {
               </button>
             ))}
           </div>
+
+          <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+            <button
+              className={`filter-chip ${viewMode === 'timeline' ? 'active' : ''}`}
+              onClick={() => setViewMode('timeline')}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px' }}
+            >
+              <List size={13} /> Compact Timeline View
+            </button>
+            <button
+              className={`filter-chip ${viewMode === 'journal' ? 'active' : ''}`}
+              onClick={() => setViewMode('journal')}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px' }}
+            >
+              <BookOpen size={13} /> Extended Journal View
+            </button>
+          </div>
         </div>
 
-        {/* Timeline */}
+        {/* Content */}
         {paginatedAttempts.length === 0 ? (
           <div className="card">
             <div className="state-block">
@@ -217,6 +236,23 @@ export default function AttemptHistory() {
               </button>
             </div>
           </div>
+        ) : viewMode === 'journal' ? (
+          <div className="journal-list enter">
+            {paginatedAttempts.map((att) => {
+              const attId = att._id || att.id;
+              const probObj = (typeof att.problemId === 'object' && att.problemId !== null)
+                ? att.problemId
+                : problems.find(p => (p._id && p._id === att.problemId) || (p.id && p.id === att.problemId));
+              return (
+                <ExtendedAttemptCard
+                  key={attId}
+                  attempt={att}
+                  problem={probObj}
+                  showFullActions={true}
+                />
+              );
+            })}
+          </div>
         ) : (
           <div className="timeline">
             {paginatedAttempts.map((att) => {
@@ -225,8 +261,11 @@ export default function AttemptHistory() {
                 ? att.problemId
                 : problems.find(p => (p._id && p._id === att.problemId) || (p.id && p.id === att.problemId));
               const probTitle = probObj?.title || (typeof att.problemId === 'string' ? att.problemId : 'Problem');
-              const isClean = att.outcome === 'Solved';
-              const isHints = att.outcome === 'Solved with hints' || att.outcome === 'SolvedWithHints';
+              const difficulty = probObj?.difficulty || att.difficulty || 'Medium';
+              const isClean = (att.outcome === 'Solved' || att.outcome === 'SolvedClean') && (!att.hintsUsed || att.hintsUsed === 0);
+              const isHints = att.outcome === 'Solved with hints' || att.outcome === 'SolvedWithHints' || att.hintsUsed > 0;
+              const diffTone = difficulty === 'Easy' ? 'badge-success' : difficulty === 'Hard' ? 'badge-danger' : 'badge-warning';
+
               return (
                 <div
                   key={attId}
@@ -236,25 +275,49 @@ export default function AttemptHistory() {
                   <div className={`timeline-dot ${isClean ? 'tone-success' : isHints ? 'tone-warning' : 'tone-danger'}`} />
                   <div className="timeline-card">
                     <div className="tl-top">
-                      <div className="tl-title">
-                        {probTitle} {att.attemptNumber && <small style={{ color: 'var(--text-muted)', fontWeight: 400 }}>#{att.attemptNumber}</small>}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <span className="tl-title" style={{ fontSize: 14.5, fontWeight: 700 }}>
+                          {probTitle} {att.attemptNumber && <small style={{ color: 'var(--text-muted)', fontWeight: 400 }}>#{att.attemptNumber}</small>}
+                        </span>
+                        <span className={`badge ${diffTone}`} style={{ fontSize: 11, padding: '2px 7px' }}>
+                          {difficulty}
+                        </span>
+                        {probObj?.platform && (
+                          <span className="badge badge-neutral" style={{ fontSize: 11, padding: '2px 7px' }}>
+                            {probObj.platform}
+                          </span>
+                        )}
                       </div>
                       <div className="tl-time">{att.date || (att.createdAt ? new Date(att.createdAt).toLocaleDateString() : 'Recent')}</div>
                     </div>
-                    <div className="desc">{att.approach || att.algorithm || 'No approach notes.'}</div>
+
+                    <div className="desc" style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '6px 0 8px', lineHeight: 1.4, maxHeight: 38, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {att.approach || att.algorithm || 'No approach notes.'}
+                    </div>
+
                     {att.keyInsight && (
-                      <div style={{ fontSize: '12.5px', color: 'var(--success)', marginTop: '4px' }}>
+                      <div style={{ fontSize: '12px', color: 'var(--success)', marginBottom: '8px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         💡 <strong>Insight:</strong> {att.keyInsight}
                       </div>
                     )}
-                    <div className="tl-meta">
-                      <span className={`badge ${isClean ? 'badge-success' : isHints ? 'badge-warning' : 'badge-danger'}`}>
-                        {isClean ? 'Solved' : isHints ? 'Solved with hints' : 'Unsolved'}
-                      </span>
-                      <span className="badge badge-neutral">{att.durationMin || 20} mins</span>
-                      {att.confidence && (
-                        <span className="badge badge-accent">Confidence: {att.confidence}/5 ⭐</span>
-                      )}
+
+                    <div className="tl-meta" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 }}>
+                      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                        <span className={`badge ${isClean ? 'badge-success' : isHints ? 'badge-warning' : 'badge-danger'}`}>
+                          {isClean ? 'Solved Clean' : isHints ? 'Solved with hints' : 'Unsolved'}
+                        </span>
+                        <span className="badge badge-neutral">
+                          <Clock size={11} style={{ marginRight: 3, verticalAlign: -1 }} /> {att.durationMin || 20}m
+                        </span>
+                        {att.confidence && (
+                          <span className="badge badge-accent">
+                            {att.confidence} ⭐
+                          </span>
+                        )}
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: '12px', color: 'var(--accent)', fontWeight: 600 }}>
+                        View Details <ArrowRight size={13} />
+                      </div>
                     </div>
                   </div>
                 </div>
