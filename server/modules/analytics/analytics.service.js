@@ -167,10 +167,13 @@ const getUserAnalytics = async (userId) => {
   });
 
   revisions.forEach((r) => {
-    const date = new Date(r.completedAt || r.scheduledFor || r.createdAt || now);
-    const diffWeeks = Math.floor((now - date) / (7 * 24 * 60 * 60 * 1000));
-    if (diffWeeks >= 0 && diffWeeks < 5) {
-      weekRevisions[4 - diffWeeks]++;
+    // Only count revisions the user actually attempted and completed
+    if (r.status === "Completed" && (r.completedAt || r.updatedAt)) {
+      const date = new Date(r.completedAt || r.updatedAt);
+      const diffWeeks = Math.floor((now - date) / (7 * 24 * 60 * 60 * 1000));
+      if (diffWeeks >= 0 && diffWeeks < 5) {
+        weekRevisions[4 - diffWeeks]++;
+      }
     }
   });
 
