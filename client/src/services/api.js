@@ -293,13 +293,14 @@ export const patternAPI = {
               };
             }
             map[key].count += 1;
-            if (p.status === 'Solved') {
+            const isSolved = Boolean(p.isSolved || p.status === 'Solved' || p.status === 'Needs Revision');
+            if (isSolved) {
               map[key].solved += 1;
-              map[key].attempted += 1;
-            } else if (p.status === 'Needs Revision') {
+            }
+            if (p.status === 'Needs Revision' || p.hasPendingRevision) {
               map[key].revisions += 1;
-              map[key].attempted += 1;
-            } else if (p.status === 'In Progress') {
+            }
+            if (p.attemptCount > 0 || isSolved || p.status === 'In Progress') {
               map[key].attempted += 1;
             }
           });

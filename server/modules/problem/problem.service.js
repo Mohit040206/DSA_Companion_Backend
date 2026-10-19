@@ -151,6 +151,8 @@ const getAllProblem = async (filters = {}) => {
         return {
             ...p,
             status,
+            isSolved: Boolean(userStat && userStat.isSolved),
+            hasPendingRevision: hasPendingRev,
             attemptCount: userStat ? userStat.attemptCount : 0,
             latestAttemptId: userStat ? userStat.latestAttemptId : null
         };
