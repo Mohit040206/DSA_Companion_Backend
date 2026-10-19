@@ -31,6 +31,7 @@ export function AuthProvider({ children }) {
 
 
   const login = async (credentials) => {
+    try { sessionStorage.removeItem('dsa_plan_prompt_dismissed'); } catch (_) {}
     const res = await authAPI.login(credentials);
     try {
       const fullProfile = await authAPI.getProfile();
@@ -42,6 +43,7 @@ export function AuthProvider({ children }) {
   };
 
   const register = async (userData) => {
+    try { sessionStorage.removeItem('dsa_plan_prompt_dismissed'); } catch (_) {}
     const res = await authAPI.register(userData);
     try {
       const fullProfile = await authAPI.getProfile();
@@ -55,6 +57,7 @@ export function AuthProvider({ children }) {
   const logout = async () => {
     try { await authAPI.logout(); } catch (_) {}
     try { localStorage.removeItem('dsa_token'); } catch (_) {}
+    try { sessionStorage.removeItem('dsa_plan_prompt_dismissed'); } catch (_) {}
     setUser(null);
   };
 

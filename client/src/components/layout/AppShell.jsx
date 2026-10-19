@@ -136,7 +136,10 @@ export default function AppShell({ children, title = 'Dashboard', crumb = '', op
         user.learningProfile?.onboardingCompleted === true
       );
       if (!isCompleted) {
-        setShowOnboarding(true);
+        const sessionDismissed = sessionStorage.getItem('dsa_plan_prompt_dismissed') === 'true';
+        if (!sessionDismissed) {
+          setShowOnboarding(true);
+        }
       }
     }
   }, [user]);
@@ -149,6 +152,9 @@ export default function AppShell({ children, title = 'Dashboard', crumb = '', op
 
   const handleCloseOnboarding = () => {
     setShowOnboarding(false);
+    try {
+      sessionStorage.setItem('dsa_plan_prompt_dismissed', 'true');
+    } catch (_) {}
     if (setOpenOnboarding) {
       setOpenOnboarding(false);
     }
