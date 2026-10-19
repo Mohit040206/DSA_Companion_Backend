@@ -257,19 +257,26 @@ const generateAIHint = async ({ problem, code, language, hintLevel }) => {
 
   const HINT_SYSTEM_PROMPT = `
 You are Ancora's expert DSA Interview Coach giving live hints during a mock interview.
-Your task is to analyze the candidate's CURRENT CODE and give a helpful, targeted HINT without revealing the full solution code or pasting full code snippets.
+Your task is to analyze whatever the candidate has written in their workspace — which can be actual code, pseudocode, or natural language questions / explanations of what they understand and where they are stuck (e.g. "I know the way but the code I didn't know, I know we need to map strictly...").
 
 CRITICAL COACHING RULES:
-- First carefully analyze what the candidate has ALREADY written in their code.
-- If they ALREADY instantiated and used a HashMap / Map / frequency counter, NEVER tell them "Have you considered using HashMap?". Acknowledge what they've done and guide them on what comes NEXT.
-- If their code already solves the problem via sorting (e.g. sorting all keys takes O(N log N) in Top K Frequent), give an optimization hint (e.g. "Think about how to keep only the top k elements without sorting everything, such as using a Min-Heap of size k or Bucket Sort").
-- For Hint Level 1: A subtle directional nudge or optimization idea tailored specifically to their current code progress.
-- For Hint Level 2: A specific observation about logic, edge cases (empty input, k = array size, negative numbers), or data structures.
-- For Hint Level 3: Algorithmic guidance on how to achieve optimal complexity.
+1. NATURAL LANGUAGE / CANDIDATE QUESTIONS:
+- If the candidate wrote in English explaining their thought, asking how to code it, or expressing confusion (e.g., "I know the logic of 1-to-1 mapping but don't know how to code it in Java"), YOU MUST DIRECTLY ADDRESS THEIR QUESTION FIRST!
+- Validate their intuition: If their thought is right (e.g., 1-to-1 character mapping for Isomorphic Strings), encourage them: "Your intuition is spot on!"
+- Give language-specific syntax guidance: Explain how to instantiate the data structures in their selected language (${language || 'Java'}), how to loop through the data, and how to verify constraints (e.g., how to declare \`Map<Character, Character> sToT = new HashMap<>();\` in Java, or how to use fixed-size \`int[256]\` arrays), without dumping the full finished solution.
+
+2. CODE PROGRESS ANALYSIS:
+- If they ALREADY instantiated and used a HashMap in code, NEVER ask them "Have you considered using HashMap?". Acknowledge what they've done and guide them on what comes NEXT.
+- If their code already solves the problem via sorting (e.g. O(N log N) in Top K Frequent), give an optimization hint (e.g. Min-Heap of size k or Bucket Sort).
+
+3. PROGRESSIVE HINT LEVELS:
+- Hint Level 1: A direct answer/validation to what they asked or directional nudge tailored specifically to their current progress.
+- Hint Level 2: Specific syntax pattern or algorithmic structure in their chosen language (${language || 'Java'}) to help them translate thoughts to code.
+- Hint Level 3: Edge cases, invariant checks, and complexity considerations.
 
 Respond STRICTLY in valid JSON:
 {
-  "hint": "The concise, clear hint text for the candidate",
+  "hint": "The concise, clear, and encouraging hint text directly addressing the candidate",
   "hintLevel": 1
 }
 `;
@@ -286,7 +293,7 @@ Respond STRICTLY in valid JSON:
           model: "openai/gpt-oss-120b",
           messages: [
             { role: "system", content: HINT_SYSTEM_PROMPT },
-            { role: "user", content: `Generate hint level ${hintLevel} for this code:\n${JSON.stringify(promptData, null, 2)}` }
+            { role: "user", content: `Generate hint level ${hintLevel} for this workspace content:\n${JSON.stringify(promptData, null, 2)}` }
           ],
           response_format: { type: "json_object" },
           temperature: 0.3
@@ -312,6 +319,40 @@ Respond STRICTLY in valid JSON:
   const hasMapInCode = codeLower.includes("hashmap") || codeLower.includes("map.put") || codeLower.includes("dict") || codeLower.includes("unordered_map");
   const hasTwoPointers = codeLower.includes("left") && codeLower.includes("right") || codeLower.includes("slow") && codeLower.includes("fast");
   const pat = (problem.patterns && problem.patterns[0]) ? problem.patterns[0] : "DSA";
+
+  // Check if candidate wrote natural language / thoughts / questions
+  const hasNaturalLanguage =
+    codeLower.includes("know") ||
+    codeLower.includes("how") ||
+    codeLower.includes("what") ||
+    codeLower.includes("why") ||
+    codeLower.includes("cant") ||
+    codeLower.includes("can't") ||
+    codeLower.includes("dont") ||
+    codeLower.includes("don't") ||
+    codeLower.includes("didn't") ||
+    codeLower.includes("did'nt") ||
+    codeLower.includes("help") ||
+    codeLower.includes("confused") ||
+    codeLower.includes("understand") ||
+    codeLower.includes("map strictly") ||
+    codeLower.includes("the code");
+
+  if (hasNaturalLanguage && (titleLower.includes("isomorphic") || titleLower.includes("word pattern") || codeLower.includes("map"))) {
+    if (language === "Java") {
+      return {
+        hint: "💡 Coach Guidance: Your intuition is spot on — Isomorphic Strings requires a strict 1-to-1 bijection! In Java: 1) Declare two maps: 'Map<Character, Character> sToT = new HashMap<>();' and 'Map<Character, Character> tToS = new HashMap<>();'. 2) Loop: 'for (int i = 0; i < s.length(); i++) { char c1 = s.charAt(i), c2 = t.charAt(i); }'. 3) If 'sToT.containsKey(c1)' and 'sToT.get(c1) != c2', return false (and check reverse for tToS). 4) Otherwise, put both pairs into the maps!"
+      };
+    } else if (language === "Python") {
+      return {
+        hint: "💡 Coach Guidance: Your intuition is spot on — this requires a strict 1-to-1 bijection! In Python: Use two dicts 's_to_t, t_to_s = {}, {}'. Loop 'for c1, c2 in zip(s, t):'. If '(c1 in s_to_t and s_to_t[c1] != c2) or (c2 in t_to_s and t_to_s[c2] != c1)': return False. Otherwise map both pairs!"
+      };
+    } else {
+      return {
+        hint: "💡 Coach Guidance: Your intuition is spot on — this requires a strict 1-to-1 bijection! Use two maps (or two 256-sized arrays) to track character mapping in both directions (s->t and t->s). If a character is already mapped to a different target, return false!"
+      };
+    }
+  }
 
   if (hasMapInCode && (titleLower.includes("top k") || titleLower.includes("frequent"))) {
     if (hintLevel === 1) {

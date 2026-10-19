@@ -251,8 +251,7 @@ export default function ProblemDetail() {
       return;
     }
 
-    const nextLevel = hintsRevealed + 1;
-    const isCodeUserWritten = code && code.length > 40 && !code.includes('Write your solution here');
+    const isCodeUserWritten = code && code.trim().length > 5 && !code.includes('// Write code solution here...');
 
     try {
       setRequestingHint(true);
