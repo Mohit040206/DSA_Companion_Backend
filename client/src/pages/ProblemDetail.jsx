@@ -251,6 +251,7 @@ export default function ProblemDetail() {
       return;
     }
 
+    const nextLevel = hintsRevealed + 1;
     const isCodeUserWritten = code && code.trim().length > 5 && !code.includes('// Write code solution here...');
 
     try {
@@ -285,6 +286,7 @@ export default function ProblemDetail() {
       }));
       showToast(`Hint ${nextLevel} revealed!`, 'success');
     } catch (err) {
+      console.error('Could not load hint:', err);
       showToast('Could not load hint', 'error');
     } finally {
       setRequestingHint(false);
